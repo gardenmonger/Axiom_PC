@@ -93,6 +93,14 @@ struct RuntimeOverrides
 
     /** Sample-layer engine choice index (SK-1 Lo-Fi / Modern HQ). */
     std::atomic<float>* samplerEngine = nullptr;
+
+    // Motion FX: tempo-synced reverse + granular.
+    std::atomic<float>* revOn         = nullptr;
+    std::atomic<float>* revDiv        = nullptr;
+    std::atomic<float>* grainOn       = nullptr;
+    std::atomic<float>* grainDiv      = nullptr;
+    std::atomic<float>* motionTexture = nullptr;
+    std::atomic<float>* motionMix     = nullptr;
 };
 
 //==============================================================================
@@ -127,6 +135,10 @@ public:
     const SamplerSource& getSamplerSource() const noexcept;
 
     void setOverrides (const RuntimeOverrides* o) noexcept   { overrides = o; }
+
+    /** Audio thread, before processBlock: host tempo/position for the
+        tempo-synced FX. Defaults (120 BPM, stopped) apply when never set. */
+    void setTransport (const TransportInfo& t) noexcept      { transport = t; }
 
     /** Audio thread. Renders synth + FX into `buffer` (replaces content). */
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi);
@@ -176,6 +188,8 @@ private:
     LayerMix layerMix;
 
     const RuntimeOverrides* overrides = nullptr;
+
+    TransportInfo transport;              // set per block by the processor
 
     juce::AudioBuffer<float> mixBuffer;   // preallocated stereo scratch
 

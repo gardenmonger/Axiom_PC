@@ -73,4 +73,13 @@ namespace axiom::params
     // Sample-layer playback engine: SK-1 lo-fi read vs modern band-limited
     // sinc resampling (choice indices match dsp::SkSampler::Engine).
     inline constexpr auto samplerEngine = "samplerEngine";
+
+    // Motion FX: tempo-synced reverse + granular processors. The division
+    // choice indices match the EffectsChain beat tables — order frozen.
+    inline constexpr auto revOn         = "revOn";
+    inline constexpr auto revDiv        = "revDiv";
+    inline constexpr auto grainOn       = "grainOn";
+    inline constexpr auto grainDiv      = "grainDiv";
+    inline constexpr auto motionTexture = "motionTexture";
+    inline constexpr auto motionMix     = "motionMix";
 }

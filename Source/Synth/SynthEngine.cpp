@@ -156,6 +156,13 @@ InstrumentPatch SynthEngine::buildEffectivePatch (const InstrumentPatch& base) c
     p.fx.stereoWidth   = get (o->width,         p.fx.stereoWidth);
     p.fx.gainDb        = get (o->masterGain,    p.fx.gainDb);
 
+    p.fx.revOn         = get (o->revOn,   p.fx.revOn   ? 1.0f : 0.0f) >= 0.5f;
+    p.fx.revDiv        = (int) get (o->revDiv,   (float) p.fx.revDiv);
+    p.fx.grainOn       = get (o->grainOn, p.fx.grainOn ? 1.0f : 0.0f) >= 0.5f;
+    p.fx.grainDiv      = (int) get (o->grainDiv, (float) p.fx.grainDiv);
+    p.fx.motionTexture = get (o->motionTexture, p.fx.motionTexture);
+    p.fx.motionMix     = get (o->motionMix,     p.fx.motionMix);
+
     return p;
 }
 
@@ -231,7 +238,7 @@ void SynthEngine::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuff
     // Only the samples rendered this block: mixBuffer is sized for the
     // largest block, and running the FX over its stale tail region would
     // recirculate garbage through the delay feedback path.
-    fx.process (mixBuffer, effective.fx, numSamples);
+    fx.process (mixBuffer, effective.fx, numSamples, transport);
 
     // Copy to the host buffer (mono fold-down if needed).
     if (buffer.getNumChannels() >= 2)

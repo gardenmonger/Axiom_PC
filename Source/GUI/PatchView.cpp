@@ -8,7 +8,7 @@ namespace axiom
 namespace
 {
     const char* rowTitles[PatchView::numRows] = { "FILTER", "AMP ENVELOPE", "TONE", "SPACE",
-                                                  "LAYER MIX" };
+                                                  "LAYER MIX", "MOTION FX" };
 }
 
 PatchView::PatchView (juce::AudioProcessorValueTreeState& apvts)
@@ -85,6 +85,35 @@ PatchView::PatchView (juce::AudioProcessorValueTreeState& apvts)
                 });
             hqAttachment->sendInitialUpdate();
         }
+
+        // Motion FX chips: REV / GRAIN toggle the tempo-synced buffer
+        // effects; their divisions live on the MOTION FX knob row.
+        auto wireToggleChip = [this, &apvts] (juce::TextButton& button, const char* paramId,
+                                              const char* text,
+                                              std::unique_ptr<juce::ParameterAttachment>& attachment)
+        {
+            button.setButtonText (text);
+            button.onClick = [&button, &attachment]
+            {
+                if (attachment != nullptr)
+                    attachment->setValueAsCompleteGesture (
+                        button.getToggleState() ? 0.0f : 1.0f);
+            };
+            addAndMakeVisible (button);
+
+            if (auto* param = apvts.getParameter (paramId))
+            {
+                attachment = std::make_unique<juce::ParameterAttachment> (
+                    *param, [&button] (float value)
+                    {
+                        button.setToggleState (value >= 0.5f,
+                                               juce::dontSendNotification);
+                    });
+                attachment->sendInitialUpdate();
+            }
+        };
+        wireToggleChip (revButton,   revOn,   "REV",   revAttachment);
+        wireToggleChip (grainButton, grainOn, "GRAIN", grainAttachment);
     }
 
     // Row 1 — FILTER
@@ -116,6 +145,12 @@ PatchView::PatchView (juce::AudioProcessorValueTreeState& apvts)
     addKnob (apvts, ddspLevel,    "DDSP");
     addKnob (apvts, stretchLevel, "SK-1");
     addKnob (apvts, stretchCrush, "Crush");
+
+    // Row 6 — MOTION FX (tempo-synced reverse + granular)
+    addKnob (apvts, revDiv,        "Rev Sync");
+    addKnob (apvts, grainDiv,      "Grain Sync");
+    addKnob (apvts, motionTexture, "Texture");
+    addKnob (apvts, motionMix,     "Mix");
 }
 
 void PatchView::addKnob (juce::AudioProcessorValueTreeState& apvts,
@@ -244,6 +279,14 @@ void PatchView::paint (juce::Graphics& g)
         g.drawText ("ENGINE", row.removeFromLeft (52), juce::Justification::centredLeft);
     }
 
+    // Motion FX caption (REV / GRAIN chips are child components).
+    {
+        auto row = area.removeFromTop (26);
+        g.setColour (palette::textDim.withAlpha (0.85f));
+        g.setFont (juce::Font (juce::FontOptions (10.5f)).boldened());
+        g.drawText ("MOTION", row.removeFromLeft (52), juce::Justification::centredLeft);
+    }
+
     // Row captions above each knob row.
     g.setFont (juce::Font (juce::FontOptions (10.5f)).boldened());
     for (int rowIdx = 0; rowIdx < numRows; ++rowIdx)
@@ -276,9 +319,19 @@ void PatchView::resized()
         hqButton.setBounds (row.removeFromLeft (cell).reduced (3, 0));
     }
 
+    // Motion FX chips: same 5-cell grid so the columns line up.
+    {
+        auto row = area.removeFromTop (26);
+        row.removeFromLeft (52);                       // "MOTION" caption
+        row = row.reduced (0, 1);
+        const int cell = row.getWidth() / 5;
+        revButton.setBounds (row.removeFromLeft (cell).reduced (3, 0));
+        grainButton.setBounds (row.removeFromLeft (cell).reduced (3, 0));
+    }
+
     area.removeFromTop (4);
 
-    const int rowHeight = juce::jmax (58, area.getHeight() / numRows);
+    const int rowHeight = juce::jmax (50, area.getHeight() / numRows);
 
     for (int rowIdx = 0; rowIdx < numRows; ++rowIdx)
     {

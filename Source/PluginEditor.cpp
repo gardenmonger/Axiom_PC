@@ -62,8 +62,9 @@ AxiomAudioProcessorEditor::AxiomAudioProcessorEditor (AxiomAudioProcessor& p)
     startTimerHz (10);
 
     setResizable (true, true);
-    setResizeLimits (940, 640, 1800, 1200);
-    setSize (1120, 720);
+    // Min height raised for the MOTION FX row in the patch panel.
+    setResizeLimits (940, 700, 1800, 1200);
+    setSize (1120, 760);
 
     refreshFromProcessor();
 }
@@ -145,10 +146,19 @@ void AxiomAudioProcessorEditor::resized()
     waveformView.setBounds (centre);
     sphereView.setBounds (sphereArea.withTrimmedTop (4));
 
-    for (auto* chip : stemChips)
+    // Equal-width chips with the gaps budgeted up front — a 6-stem neural
+    // separation yields 7 chips, and the old per-iteration division starved
+    // the last ones into ellipsis.
+    if (! stemChips.isEmpty())
     {
-        chip->setBounds (chipRow.removeFromLeft (juce::jmin (120, chipRow.getWidth() / juce::jmax (1, stemChips.size()))));
-        chipRow.removeFromLeft (6);
+        const int gap = 6;
+        const int cw  = juce::jmin (120, (chipRow.getWidth() - gap * (stemChips.size() - 1))
+                                             / stemChips.size());
+        for (auto* chip : stemChips)
+        {
+            chip->setBounds (chipRow.removeFromLeft (cw));
+            chipRow.removeFromLeft (gap);
+        }
     }
 }
 

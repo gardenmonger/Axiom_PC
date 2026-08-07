@@ -10,7 +10,7 @@
         ├──────────────────────────────┬─────────────────────────────┤
         │  WaveformView                │  RECONSTRUCTED INSTRUMENT   │
         │  (drop zone · zone markers · │  discovery · confidence     │
-        │   fades · analysis status)   │  character · 16 macro knobs │
+        │   fades · analysis status)   │  character · 24 macro knobs │
         │──────────────────────────────│  (PatchView)                │
         │  [Full Mix][Stem chips…]     │                             │
         │──────────────────────────────│                             │

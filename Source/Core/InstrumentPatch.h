@@ -128,6 +128,16 @@ struct FxParams
     float reverbSize    = 0.5f;
     float stereoWidth   = 1.0f;    // 0 = mono, 1 = natural, 2 = wide
     float gainDb        = 0.0f;
+
+    // Motion FX: tempo-synced reverse + granular. Division fields are
+    // indices into the EffectsChain beat tables (rev: 1/16..1 bar,
+    // grain: 1/32..1/4) — order frozen, they serialize as ints.
+    bool  revOn         = false;
+    int   revDiv        = 2;       // 1/4 note reverse window
+    bool  grainOn       = false;
+    int   grainDiv      = 1;       // 1/16 note grains
+    float motionTexture = 0.35f;   // grain spray / overlap / reverse-prob macro
+    float motionMix     = 1.0f;    // dry/wet for the motion section
 };
 
 /** Perceptual character scores (0..1) surfaced in the UI and used by the
@@ -256,6 +266,12 @@ namespace patch_io
         xv->setProperty ("reverbSize",    p.fx.reverbSize);
         xv->setProperty ("stereoWidth",   p.fx.stereoWidth);
         xv->setProperty ("gainDb",        p.fx.gainDb);
+        xv->setProperty ("revOn",         p.fx.revOn);
+        xv->setProperty ("revDiv",        p.fx.revDiv);
+        xv->setProperty ("grainOn",       p.fx.grainOn);
+        xv->setProperty ("grainDiv",      p.fx.grainDiv);
+        xv->setProperty ("motionTexture", p.fx.motionTexture);
+        xv->setProperty ("motionMix",     p.fx.motionMix);
         obj->setProperty ("fx", juce::var (xv));
 
         obj->setProperty ("rootNote",    p.rootNote);
@@ -354,6 +370,12 @@ namespace patch_io
             p.fx.reverbSize    = num (xv, "reverbSize", 0.5f);
             p.fx.stereoWidth   = num (xv, "stereoWidth", 1.0f);
             p.fx.gainDb        = num (xv, "gainDb", 0.0f);
+            p.fx.revOn         = (bool) xv.getProperty ("revOn", false);
+            p.fx.revDiv        = numi (xv, "revDiv", 2);
+            p.fx.grainOn       = (bool) xv.getProperty ("grainOn", false);
+            p.fx.grainDiv      = numi (xv, "grainDiv", 1);
+            p.fx.motionTexture = num (xv, "motionTexture", 0.35f);
+            p.fx.motionMix     = num (xv, "motionMix", 1.0f);
         }
 
         p.rootNote    = numi (v, "rootNote", 60);
@@ -436,6 +458,8 @@ namespace patch_io
         if (p.fx.delayMix > 0.1f)    parts.add ("delay");
         if (p.fx.reverbMix > 0.1f)   parts.add ("reverb");
         if (p.fx.satDrive > 0.1f)    parts.add ("saturation");
+        if (p.fx.revOn)              parts.add ("reverse");
+        if (p.fx.grainOn)            parts.add ("granular");
 
         return parts.joinIntoString ("  ·  ");
     }

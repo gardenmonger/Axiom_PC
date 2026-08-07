@@ -108,6 +108,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout AxiomAudioProcessor::createP
     // style band-limited sinc resampler — clean repitching, crush bypassed.
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { samplerEngine, 1 }, "Sampler Engine",
                                                          StringArray { "SK-1 Lo-Fi", "Modern HQ" }, 0));
+
+    // Motion FX: tempo-synced reverse + granular. Sync divisions follow the
+    // host tempo (120 BPM fallback); choice order matches the EffectsChain
+    // beat tables — frozen.
+    p.push_back (std::make_unique<AudioParameterBool>   (ParameterID { revOn, 1 },    "Reverse", false));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { revDiv, 1 },   "Reverse Sync",
+                                                         StringArray { "1/16", "1/8", "1/4", "1/2", "1 Bar" }, 2));
+    p.push_back (std::make_unique<AudioParameterBool>   (ParameterID { grainOn, 1 },  "Granular", false));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { grainDiv, 1 }, "Grain Sync",
+                                                         StringArray { "1/32", "1/16", "1/8", "1/4" }, 1));
+    p.push_back (std::make_unique<AudioParameterFloat>  (ParameterID { motionTexture, 1 }, "Texture",    0.0f, 1.0f, 0.35f));
+    p.push_back (std::make_unique<AudioParameterFloat>  (ParameterID { motionMix, 1 },     "Motion Mix", 0.0f, 1.0f, 1.0f));
     return { p.begin(), p.end() };
 }
 
@@ -159,6 +171,13 @@ void AxiomAudioProcessor::wireOverrides()
     overrides.stretchLevel  = raw (stretchLevel);
     overrides.stretchCrush  = raw (stretchCrush);
     overrides.samplerEngine = raw (samplerEngine);
+
+    overrides.revOn         = raw (revOn);
+    overrides.revDiv        = raw (revDiv);
+    overrides.grainOn       = raw (grainOn);
+    overrides.grainDiv      = raw (grainDiv);
+    overrides.motionTexture = raw (motionTexture);
+    overrides.motionMix     = raw (motionMix);
 }
 
 //==============================================================================
@@ -187,6 +206,22 @@ void AxiomAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     const auto startTicks = juce::Time::getHighResolutionTicks();
     const int  numSamples = buffer.getNumSamples();
+
+    // Host transport for the tempo-synced motion FX (reverse/granular).
+    // Standalone has no playhead: the defaults (120 BPM, stopped) apply.
+    {
+        axiom::TransportInfo transport;
+        if (auto* head = getPlayHead())
+        {
+            if (auto position = head->getPosition())
+            {
+                if (auto bpm = position->getBpm())         transport.bpm = *bpm;
+                if (auto ppq = position->getPpqPosition()) transport.ppqPosition = *ppq;
+                transport.playing = position->getIsPlaying();
+            }
+        }
+        engine.setTransport (transport);
+    }
 
     keyboardState.processNextMidiBuffer (midiMessages, 0, numSamples, true);
     engine.processBlock (buffer, midiMessages);
@@ -583,6 +618,13 @@ void AxiomAudioProcessor::applyPatchToParameters (const InstrumentPatch& patch)
     set (reverbSize,    patch.fx.reverbSize);
     set (width,         patch.fx.stereoWidth);
 
+    set (revOn,         patch.fx.revOn ? 1.0f : 0.0f);
+    set (revDiv,        (float) patch.fx.revDiv);
+    set (grainOn,       patch.fx.grainOn ? 1.0f : 0.0f);
+    set (grainDiv,      (float) patch.fx.grainDiv);
+    set (motionTexture, patch.fx.motionTexture);
+    set (motionMix,     patch.fx.motionMix);
+
     set (masterGain, patch.fx.gainDb);
 }
 
@@ -644,6 +686,13 @@ axiom::InstrumentPatch AxiomAudioProcessor::getCurrentPatchWithOverrides() const
     p.fx.reverbSize    = val (reverbSize);
     p.fx.stereoWidth   = val (width);
     p.fx.gainDb        = val (masterGain);
+
+    p.fx.revOn         = val (revOn) >= 0.5f;
+    p.fx.revDiv        = (int) val (revDiv);
+    p.fx.grainOn       = val (grainOn) >= 0.5f;
+    p.fx.grainDiv      = (int) val (grainDiv);
+    p.fx.motionTexture = val (motionTexture);
+    p.fx.motionMix     = val (motionMix);
 
     return p;
 }

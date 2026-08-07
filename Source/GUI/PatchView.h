@@ -15,9 +15,12 @@
         recipe/DDSP combination. An HQ chip (samplerEngine) swaps that
         layer's read between the SK-1 lo-fi path and a modern FL-style
         band-limited sinc resampler.
-      - 20 macro knobs bound to host-automatable parameters, grouped
-        FILTER / AMP ENV / TONE / SPACE / LAYER MIX. The LAYER MIX row
-        blends the three engine layers and drives the SK-1 bitcrush.
+      - MOTION chip row: REV / GRAIN toggles (revOn / grainOn) for the
+        tempo-synced reverse and granular buffer effects.
+      - 24 macro knobs bound to host-automatable parameters, grouped
+        FILTER / AMP ENV / TONE / SPACE / LAYER MIX / MOTION FX. The LAYER
+        MIX row blends the three engine layers and drives the SK-1 bitcrush;
+        MOTION FX holds the sync divisions, grain texture and section mix.
 
   ==============================================================================
 */
@@ -43,7 +46,7 @@ public:
     void resized() override;
 
     static constexpr int knobsPerRow = 4;
-    static constexpr int numRows     = 5;
+    static constexpr int numRows     = 6;
 
 private:
     struct Knob
@@ -72,6 +75,11 @@ private:
     // modern band-limited resampler (samplerEngine choice parameter).
     juce::TextButton hqButton;
     std::unique_ptr<juce::ParameterAttachment> hqAttachment;
+
+    // Motion FX chips: independent toggles for the tempo-synced reverse
+    // (revOn) and granular (grainOn) buffer effects.
+    juce::TextButton revButton, grainButton;
+    std::unique_ptr<juce::ParameterAttachment> revAttachment, grainAttachment;
 
     juce::String description { "Import a sample to reconstruct an instrument." };
     juce::String tier;
