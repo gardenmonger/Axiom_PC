@@ -5,8 +5,6 @@ namespace axiom
 
 AxiomLookAndFeel::AxiomLookAndFeel()
 {
-    // SG typography: Inter when installed, otherwise the system fallback
-    // (Segoe UI on Windows) per the Vol 1 font stack.
     for (auto& name : juce::Font::findAllTypefaceNames())
         if (name == "Inter")
         {
@@ -24,28 +22,28 @@ AxiomLookAndFeel::AxiomLookAndFeel()
 
     setColour (juce::Label::textColourId,                 palette::text);
 
-    setColour (juce::TextButton::buttonColourId,          palette::panelRaised);
-    setColour (juce::TextButton::buttonOnColourId,        palette::accent.withAlpha (0.25f));
-    setColour (juce::TextButton::textColourOffId,         palette::text);
-    setColour (juce::TextButton::textColourOnId,          palette::accent);
+    setColour (juce::TextButton::buttonColourId,          palette::panel);
+    setColour (juce::TextButton::buttonOnColourId,        palette::panel);
+    setColour (juce::TextButton::textColourOffId,         palette::textDim);
+    setColour (juce::TextButton::textColourOnId,          palette::text);
 
-    setColour (juce::ComboBox::backgroundColourId,        palette::panelRaised);
+    setColour (juce::ComboBox::backgroundColourId,        palette::panel);
     setColour (juce::ComboBox::textColourId,              palette::text);
-    setColour (juce::ComboBox::outlineColourId,           palette::outline);
+    setColour (juce::ComboBox::outlineColourId,           juce::Colours::transparentBlack);
     setColour (juce::ComboBox::arrowColourId,             palette::textDim);
 
     setColour (juce::PopupMenu::backgroundColourId,       palette::panelRaised);
     setColour (juce::PopupMenu::textColourId,             palette::text);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, palette::accent.withAlpha (0.2f));
-    setColour (juce::PopupMenu::highlightedTextColourId,  palette::accent);
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, palette::accent.withAlpha (0.20f));
+    setColour (juce::PopupMenu::highlightedTextColourId,  palette::text);
 
-    // SG performance dock: warm-gray whites, dark graphite blacks.
-    setColour (juce::MidiKeyboardComponent::whiteNoteColourId,        juce::Colour (0xffe9e6e0));
-    setColour (juce::MidiKeyboardComponent::blackNoteColourId,        juce::Colour (0xff171a20));
-    setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff313943));
-    setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, palette::accent.withAlpha (0.35f));
-    setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId,      palette::accent.withAlpha (0.7f));
-    setColour (juce::MidiKeyboardComponent::shadowColourId,           palette::shadowDark);
+    // Performance dock: bright keys on the light deck.
+    setColour (juce::MidiKeyboardComponent::whiteNoteColourId,        juce::Colour (0xfff4f6fa));
+    setColour (juce::MidiKeyboardComponent::blackNoteColourId,        juce::Colour (0xff3d4453));
+    setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xffd6dae3));
+    setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, palette::accent.withAlpha (0.28f));
+    setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId,      palette::accent.withAlpha (0.60f));
+    setColour (juce::MidiKeyboardComponent::shadowColourId,           juce::Colours::transparentBlack);
 
     setColour (juce::AlertWindow::backgroundColourId,     palette::panel);
     setColour (juce::AlertWindow::textColourId,           palette::text);
@@ -59,26 +57,54 @@ AxiomLookAndFeel::AxiomLookAndFeel()
 void AxiomLookAndFeel::drawPanel (juce::Graphics& g, juce::Rectangle<float> b,
                                   float radius, juce::Colour fill)
 {
-    // Neomorphic dual shadow: dark drop lower-right, light sheen upper-left.
-    g.setColour (palette::shadowDark);
-    g.fillRoundedRectangle (b.translated (0.0f, 2.5f), radius);
-    g.setColour (palette::shadowLight);
-    g.fillRoundedRectangle (b.translated (0.0f, -1.0f), radius);
+    juce::Path p;
+    p.addRoundedRectangle (b, radius);
 
-    // Surface with a faint top-down glass gradient so the panel reads as lit
-    // from above rather than flat.
-    g.setGradientFill (juce::ColourGradient (fill.brighter (0.045f), b.getX(), b.getY(),
-                                             fill.darker (0.05f),    b.getX(), b.getBottom(),
-                                             false));
+    // Lower-right shadow, then upper-left highlight — the light-neomorphic
+    // pair. Offsets scale with the panel so small cards do not smear.
+    const int depth = juce::jlimit (3, 10, (int) (juce::jmin (b.getWidth(), b.getHeight()) * 0.05f));
+
+    juce::DropShadow (palette::shadowDark, depth * 2, { depth, depth }).drawForPath (g, p);
+    juce::DropShadow (palette::shadowLight, depth * 2, { -depth, -depth }).drawForPath (g, p);
+
+    g.setColour (fill);
+    g.fillRoundedRectangle (b, radius);
+}
+
+void AxiomLookAndFeel::drawWell (juce::Graphics& g, juce::Rectangle<float> b,
+                                 float radius, float depth)
+{
+    g.setColour (palette::panel);
     g.fillRoundedRectangle (b, radius);
 
-    g.setColour (palette::outline.withAlpha (0.6f));
-    g.drawRoundedRectangle (b.reduced (0.5f), radius, 1.0f);
+    juce::Path clip;
+    clip.addRoundedRectangle (b, radius);
+    juce::Graphics::ScopedSaveState save (g);
+    g.reduceClipRegion (clip);
 
-    // Upper-left highlight edge (light source direction).
-    g.setColour (palette::glass);
-    g.drawRoundedRectangle (b.reduced (1.5f).withTrimmedBottom (b.getHeight() * 0.5f),
-                            radius, 1.0f);
+    // Even-odd "hole" paths: the drop shadow of the inverted shape lands
+    // inside the rectangle, which is what an inset shadow looks like.
+    auto innerShadow = [&] (juce::Point<float> offset, juce::Colour colour)
+    {
+        juce::Path hole;
+        hole.addRectangle (b.expanded (depth * 4.0f));
+        hole.addRoundedRectangle (b.translated (offset.x, offset.y), radius);
+        hole.setUsingNonZeroWinding (false);
+        juce::DropShadow (colour, (int) (depth * 2.0f), {}).drawForPath (g, hole);
+    };
+
+    innerShadow ({  depth * 0.6f,  depth * 0.6f }, palette::surfaceLo);
+    innerShadow ({ -depth * 0.6f, -depth * 0.6f }, palette::surfaceHi);
+}
+
+void AxiomLookAndFeel::drawCaption (juce::Graphics& g, juce::Rectangle<int> area,
+                                    const juce::String& text)
+{
+    g.setColour (palette::textDim);
+    g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f,
+                                              juce::Font::plain))
+                   .withExtraKerningFactor (0.16f));
+    g.drawText (text.toUpperCase(), area, juce::Justification::centredLeft, false);
 }
 
 //==============================================================================
@@ -96,30 +122,24 @@ void AxiomLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
     const bool enabled = slider.isEnabled();
     const bool hot     = enabled && slider.isMouseOverOrDragging();
 
-    // Glass body: soft dual shadow, vertical sheen, inner shadow at the base.
+    // Extruded cap.
     {
-        const auto body = juce::Rectangle<float> (size, size).withCentre (centre).reduced (size * 0.12f);
-        g.setColour (palette::shadowDark);
-        g.fillEllipse (body.translated (0.0f, 2.0f));
-        g.setColour (palette::shadowLight);
-        g.fillEllipse (body.translated (0.0f, -1.5f));
+        const auto body = juce::Rectangle<float> (size, size).withCentre (centre)
+                              .reduced (size * 0.14f);
+        juce::Path p;
+        p.addEllipse (body);
 
-        g.setGradientFill (juce::ColourGradient (palette::card.brighter (0.10f),
-                                                 centre.x, body.getY(),
-                                                 palette::panelRaised.darker (0.18f),
-                                                 centre.x, body.getBottom(), false));
+        const int depth = juce::jlimit (2, 7, (int) (size * 0.09f));
+        juce::DropShadow (palette::shadowDark, depth * 2, { depth, depth }).drawForPath (g, p);
+        juce::DropShadow (palette::shadowLight, depth * 2, { -depth, -depth }).drawForPath (g, p);
+
+        g.setGradientFill (juce::ColourGradient (palette::surfaceHi, centre.x, body.getY(),
+                                                 palette::panel,     centre.x, body.getBottom(),
+                                                 false));
         g.fillEllipse (body);
-
-        // Glass highlight: small bright arc at the top of the cap.
-        g.setColour (palette::glass.withAlpha (0.10f));
-        g.fillEllipse (body.reduced (body.getWidth() * 0.14f)
-                           .translated (0.0f, -body.getHeight() * 0.10f));
-
-        g.setColour (palette::outline);
-        g.drawEllipse (body, 1.0f);
     }
 
-    // Outer illumination ring: track + Neural Blue value arc with glow.
+    // Value arc: track well + Neural Blue fill.
     const float arcRadius = radius - 1.5f;
     const float thickness = juce::jmax (2.0f, size * 0.055f);
 
@@ -134,81 +154,68 @@ void AxiomLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
     juce::Path value;
     value.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f,
                          startAngle, angle, true);
-
-    // Halo pass first (wider, translucent — brighter while hovered/dragged),
-    // then the crisp value arc on top.
-    g.setColour (ringColour.withAlpha (hot ? 0.45f : 0.22f));
-    g.strokePath (value, juce::PathStrokeType (thickness * 2.4f, juce::PathStrokeType::curved,
-                                               juce::PathStrokeType::rounded));
-    g.setColour (hot ? ringColour.brighter (0.15f) : ringColour);
+    if (hot)
+    {
+        g.setColour (ringColour.withAlpha (0.28f));
+        g.strokePath (value, juce::PathStrokeType (thickness * 2.2f, juce::PathStrokeType::curved,
+                                                   juce::PathStrokeType::rounded));
+    }
+    g.setColour (hot ? ringColour.darker (0.10f) : ringColour);
     g.strokePath (value, juce::PathStrokeType (thickness, juce::PathStrokeType::curved,
                                                juce::PathStrokeType::rounded));
 
-    // Tick indicator: a line from mid-cap to the cap edge (hardware feel).
-    const auto tipOuter = centre.getPointOnCircumference (radius * 0.68f, angle);
-    const auto tipInner = centre.getPointOnCircumference (radius * 0.30f, angle);
-    g.setColour (enabled ? palette::text : palette::textDim);
-    g.drawLine ({ tipInner, tipOuter }, juce::jmax (2.0f, size * 0.045f));
+    // Pointer.
+    const auto tipOuter = centre.getPointOnCircumference (radius * 0.66f, angle);
+    const auto tipInner = centre.getPointOnCircumference (radius * 0.32f, angle);
+    g.setColour (enabled ? palette::textDim : palette::textDim.withAlpha (0.4f));
+    g.drawLine ({ tipInner, tipOuter }, juce::jmax (2.0f, size * 0.04f));
 }
 
 //==============================================================================
 void AxiomLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button,
-                                             const juce::Colour& colour,
+                                             const juce::Colour&,
                                              bool highlighted, bool down)
 {
-    auto bounds = button.getLocalBounds().toFloat().reduced (1.0f);
+    auto bounds = button.getLocalBounds().toFloat().reduced (2.0f);
     const float radius = juce::jmin (metrics::radiusButton, bounds.getHeight() * 0.5f);
 
     const bool primary = button.getProperties().contains ("sgPrimary");
-    const bool lit     = button.getToggleState() || primary;
+    const bool pressed = down || button.getToggleState();
 
-    if (! down)
+    if (primary)
     {
-        // Raised: soft floating shadow.
-        g.setColour (palette::shadowDark);
-        g.fillRoundedRectangle (bounds.translated (0.0f, 1.5f), radius);
-        if (lit)   // active elements carry a Neural Blue halo
-        {
-            g.setColour (palette::accent.withAlpha (highlighted ? 0.30f : 0.18f));
-            g.fillRoundedRectangle (bounds.expanded (1.5f), radius + 1.5f);
-        }
+        juce::Path p;
+        p.addRoundedRectangle (bounds, radius);
+        if (! down)
+            juce::DropShadow (palette::accent.withAlpha (0.35f), 10, { 0, 4 }).drawForPath (g, p);
+
+        auto fill = down ? palette::accent.darker (0.18f)
+                         : highlighted ? palette::accent.brighter (0.06f) : palette::accent;
+        if (! button.isEnabled()) fill = fill.withAlpha (0.3f);
+
+        g.setGradientFill (juce::ColourGradient (fill.brighter (0.10f), bounds.getX(), bounds.getY(),
+                                                 fill.darker (0.10f),   bounds.getX(), bounds.getBottom(),
+                                                 false));
+        g.fillRoundedRectangle (bounds, radius);
+        return;
     }
 
-    auto fill = primary ? palette::accent.withMultipliedBrightness (0.92f)
-                        : colour;
-    if (down)             fill = primary ? palette::accent.darker (0.25f)
-                                         : palette::accent.withAlpha (0.30f);
-    else if (highlighted) fill = fill.brighter (0.08f);
+    // Secondary: raised when idle, pressed-in when down or toggled on.
+    if (pressed) drawWell  (g, bounds, radius, 4.0f);
+    else         drawPanel (g, bounds, radius, palette::panel);
 
-    if (primary && ! button.isEnabled())
-        fill = fill.withAlpha (0.3f);   // disabled primaries: 30% opacity per spec
-
-    g.setGradientFill (juce::ColourGradient (fill.brighter (down ? 0.0f : 0.06f),
-                                             bounds.getX(), bounds.getY(),
-                                             fill.darker (down ? 0.0f : 0.08f),
-                                             bounds.getX(), bounds.getBottom(), false));
-    g.fillRoundedRectangle (bounds, radius);
-
-    if (down)
+    if (highlighted && ! pressed)
     {
-        // Pressed: inset neomorphic shadow (dark lip at the top edge).
-        g.setColour (palette::shadowDark.withAlpha (0.35f));
-        g.fillRoundedRectangle (bounds.withHeight (juce::jmin (5.0f, bounds.getHeight())), radius);
+        g.setColour (palette::accent.withAlpha (0.10f));
+        g.fillRoundedRectangle (bounds, radius);
     }
-
-    g.setColour (primary ? palette::accent.brighter (0.2f).withAlpha (0.8f)
-                 : highlighted || down || button.getToggleState()
-                     ? palette::accent.withAlpha (0.6f)
-                     : palette::outline);
-    g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.0f);
 }
 
 juce::Font AxiomLookAndFeel::getTextButtonFont (juce::TextButton& button, int buttonHeight)
 {
-    auto font = juce::Font (juce::FontOptions ((float) juce::jmin (15, buttonHeight - 6)))
-                    .boldened();
-    if (button.getProperties().contains ("sgPrimary"))
-        font = font.withHeight (font.getHeight() + 0.5f);
+    auto font = juce::Font (juce::FontOptions ((float) juce::jmin (14, buttonHeight - 6)));
+    if (button.getProperties().contains ("sgPrimary") || button.getToggleState())
+        font = font.boldened();
     return font;
 }
 
@@ -218,24 +225,23 @@ juce::Font AxiomLookAndFeel::getLabelFont (juce::Label& label)
 }
 
 //==============================================================================
-void AxiomLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool,
-                                     int, int, int, int, juce::ComboBox& box)
+void AxiomLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool isDown,
+                                     int, int, int, int, juce::ComboBox&)
 {
-    auto bounds = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (1.0f);
+    auto bounds = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (2.0f);
     const float radius = juce::jmin (metrics::radiusButton, bounds.getHeight() * 0.5f);
 
-    g.setColour (palette::shadowDark);
-    g.fillRoundedRectangle (bounds.translated (0.0f, 1.0f), radius);
-    g.setColour (box.findColour (juce::ComboBox::backgroundColourId));
-    g.fillRoundedRectangle (bounds, radius);
-    g.setColour (box.findColour (juce::ComboBox::outlineColourId));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.0f);
+    if (isDown) drawWell  (g, bounds, radius, 4.0f);
+    else        drawPanel (g, bounds, radius, palette::panel);
 
     juce::Path arrow;
     const float ax = (float) width - 16.0f, ay = (float) height * 0.5f;
-    arrow.addTriangle (ax - 4.0f, ay - 2.5f, ax + 4.0f, ay - 2.5f, ax, ay + 3.5f);
-    g.setColour (box.findColour (juce::ComboBox::arrowColourId));
-    g.fillPath (arrow);
+    arrow.startNewSubPath (ax - 4.5f, ay - 2.0f);
+    arrow.lineTo (ax, ay + 3.0f);
+    arrow.lineTo (ax + 4.5f, ay - 2.0f);
+    g.setColour (palette::textDim);
+    g.strokePath (arrow, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved,
+                                               juce::PathStrokeType::rounded));
 }
 
 } // namespace axiom

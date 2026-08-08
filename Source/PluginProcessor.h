@@ -168,6 +168,13 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     juce::MidiKeyboardState keyboardState;
 
+    //==============================================================================
+    /** Performance-wheel injection from the editor. MidiKeyboardState only carries
+        note on/off, so wheel moves are queued here (lock-free, -1 = nothing
+        pending) and merged into the MIDI stream at the top of processBlock. */
+    void postPitchWheel (int value14bit) noexcept   { pendingPitchWheel.store (juce::jlimit (0, 16383, value14bit)); }
+    void postModWheel (int value7bit) noexcept      { pendingModWheel.store (juce::jlimit (0, 127, value7bit)); }
+
 private:
     //==============================================================================
     class AnalysisJob : public juce::Thread
@@ -207,6 +214,9 @@ private:
     //==============================================================================
     axiom::SynthEngine      engine;
     axiom::RuntimeOverrides overrides;
+
+    std::atomic<int> pendingPitchWheel { -1 };
+    std::atomic<int> pendingModWheel   { -1 };
 
     std::unique_ptr<axiom::IInferenceEngine>    inference;
     std::unique_ptr<axiom::HybridReconstructor> reconstructor;

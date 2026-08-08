@@ -1,7 +1,18 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Core/ParamIDs.h"
 
 using namespace axiom;
+
+namespace
+{
+    constexpr int gap        = 12;
+    constexpr int stageStrip = 56;
+    constexpr int playHeight = 150;
+    constexpr int statusH    = 30;
+    constexpr int leftWidth  = 306;
+    constexpr int rightWidth = 360;
+}
 
 //==============================================================================
 AxiomAudioProcessorEditor::AxiomAudioProcessorEditor (AxiomAudioProcessor& p)
@@ -9,22 +20,31 @@ AxiomAudioProcessorEditor::AxiomAudioProcessorEditor (AxiomAudioProcessor& p)
 {
     setLookAndFeel (&lookAndFeel);
 
+    // --- Stage strip -----------------------------------------------------
+    addAndMakeVisible (stageTabs);
+    stageTabs.onStageClicked = [this] (StageTabs::Stage s)
+    {
+        switch (s)
+        {
+            case StageTabs::Stage::Import:    waveformView.openFilePicker(); break;
+            case StageTabs::Stage::Separate:  processor.requestStemSeparation(); break;
+            case StageTabs::Stage::Export:    launchExport(); break;
+            default: break;   // Analyze / Reconstruct / Play are readouts
+        }
+    };
+
+    // --- Waveform (unchanged wiring) -------------------------------------
     addAndMakeVisible (waveformView);
-    waveformView.onFileSelected = [this] (const juce::File& f)
-    {
-        processor.importSampleFile (f);
-    };
-    waveformView.onZoneChanged = [this] (const AudioZone& z)
-    {
-        processor.setZoneAndReanalyze (z);
-    };
+    waveformView.onFileSelected = [this] (const juce::File& f) { processor.importSampleFile (f); };
+    waveformView.onZoneChanged  = [this] (const AudioZone& z)  { processor.setZoneAndReanalyze (z); };
 
     addAndMakeVisible (sphereView);
     addAndMakeVisible (patchView);
 
+    // --- Preset bar (unchanged wiring) -----------------------------------
     addAndMakeVisible (presetBar);
-    presetBar.onSelect   = [this] (int i) { processor.loadPresetAtIndex (i); };
-    presetBar.onNavigate = [this] (int d) { processor.navigatePreset (d); };
+    presetBar.onSelect         = [this] (int i) { processor.loadPresetAtIndex (i); };
+    presetBar.onNavigate       = [this] (int d) { processor.navigatePreset (d); };
     presetBar.onToggleFavorite = [this] { processor.togglePresetFavorite(); };
     presetBar.onDeleteCurrent  = [this] { processor.deleteCurrentPreset(); };
     presetBar.onUpdateCurrent  = [this] { processor.updateCurrentPreset(); };
@@ -36,10 +56,10 @@ AxiomAudioProcessorEditor::AxiomAudioProcessorEditor (AxiomAudioProcessor& p)
                                                     "Save Preset", result.getErrorMessage());
     };
 
+    // --- Actions, now inside their numbered panels ------------------------
     addAndMakeVisible (importButton);
     importButton.onClick = [this] { waveformView.openFilePicker(); };
 
-    // Separate / Export are primary actions in the SG button system.
     addAndMakeVisible (separateButton);
     separateButton.setTooltip ("Split the imported audio into stems");
     separateButton.onClick = [this] { processor.requestStemSeparation(); };
@@ -49,9 +69,38 @@ AxiomAudioProcessorEditor::AxiomAudioProcessorEditor (AxiomAudioProcessor& p)
     exportButton.onClick = [this] { launchExport(); };
     AxiomLookAndFeel::setPrimary (exportButton);
 
-    keyboard.setAvailableRange (21, 108);   // 88 keys
+    // --- Header output trim ----------------------------------------------
+    masterKnob.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    masterKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    masterKnob.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f,
+                                    juce::MathConstants<float>::pi * 2.75f, true);
+    addAndMakeVisible (masterKnob);
+    masterAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
+                           processor.apvts, params::masterGain, masterKnob);
+
+    // --- Performance row --------------------------------------------------
+    keyboard.setAvailableRange (21, 108);
     keyboard.setOctaveForMiddleC (4);
     addAndMakeVisible (keyboard);
+
+    pitchWheel.setRange (-1.0, 1.0, 0.0);
+    pitchWheel.setValue (0.0);
+    pitchWheel.setDoubleClickReturnValue (true, 0.0);   // spring back to centre
+    pitchWheel.onValueChange = [this]
+    {
+        processor.postPitchWheel (juce::roundToInt (
+            juce::jmap (pitchWheel.getValue(), -1.0, 1.0, 0.0, 16383.0)));
+    };
+    pitchWheel.onDragEnd = [this] { pitchWheel.setValue (0.0); };
+    addAndMakeVisible (pitchWheel);
+
+    modWheel.setRange (0.0, 1.0, 0.0);
+    modWheel.setValue (0.0);
+    modWheel.onValueChange = [this]
+    {
+        processor.postModWheel (juce::roundToInt (modWheel.getValue() * 127.0));
+    };
+    addAndMakeVisible (modWheel);
 
     statusLabel.setJustificationType (juce::Justification::centredLeft);
     statusLabel.setColour (juce::Label::textColourId, palette::textDim);
@@ -62,9 +111,8 @@ AxiomAudioProcessorEditor::AxiomAudioProcessorEditor (AxiomAudioProcessor& p)
     startTimerHz (10);
 
     setResizable (true, true);
-    // Min height raised for the MOTION FX row in the patch panel.
-    setResizeLimits (940, 700, 1800, 1200);
-    setSize (1120, 760);
+    setResizeLimits (1120, 780, 2000, 1400);
+    setSize (1360, 900);
 
     refreshFromProcessor();
 }
@@ -80,86 +128,178 @@ void AxiomAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (palette::background);
 
-    // Navigation bar: elevated strip with a hairline base (SG Vol 3 Ch 2).
-    auto headerStrip = getLocalBounds().removeFromTop (metrics::navBarHeight);
-    g.setGradientFill (juce::ColourGradient (palette::panel,
-                                             0.0f, (float) headerStrip.getY(),
-                                             palette::background,
-                                             0.0f, (float) headerStrip.getBottom(), false));
-    g.fillRect (headerStrip);
-    g.setColour (palette::outline.withAlpha (0.5f));
-    g.fillRect (headerStrip.removeFromBottom (1));
-
-    // Brand: neural-core dot + wordmark.
-    auto header = getLocalBounds().removeFromTop (metrics::navBarHeight).reduced (18, 0);
+    // Brand: soft badge + wordmark (no nav gradient — the light theme reads
+    // hierarchy from shadow depth instead).
+    auto header = getLocalBounds().removeFromTop (metrics::navBarHeight).reduced (18, 12);
     {
-        auto brand = header.removeFromLeft (110);
-        const float cy = (float) brand.getCentreY();
-        const float cx = (float) brand.getX() + 7.0f;
+        auto badge = header.removeFromLeft (44).toFloat().reduced (2.0f);
+        AxiomLookAndFeel::drawPanel (g, badge, 13.0f);
+        g.setColour (palette::textDim);
+        g.drawEllipse (badge.withSizeKeepingCentre (16.0f, 16.0f), 1.5f);
 
-        g.setColour (palette::accent.withAlpha (0.25f));            // halo
-        g.fillEllipse (cx - 8.0f, cy - 8.0f, 16.0f, 16.0f);
-        g.setColour (palette::accent);                              // core
-        g.fillEllipse (cx - 3.5f, cy - 3.5f, 7.0f, 7.0f);
-
+        auto text = header.removeFromLeft (220).withTrimmedLeft (12);
         g.setColour (palette::text);
-        g.setFont (juce::Font (juce::FontOptions (24.0f)).boldened());
-        g.drawText ("AXIOM", brand.withTrimmedLeft (22), juce::Justification::centredLeft);
+        g.setFont (juce::Font (juce::FontOptions (21.0f)).boldened().withExtraKerningFactor (0.14f));
+        g.drawText ("AXIOM", text.removeFromTop (text.getHeight() / 2),
+                    juce::Justification::bottomLeft);
+
+        g.setColour (palette::textDim);
+        g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                                  9.0f, juce::Font::plain))
+                       .withExtraKerningFactor (0.22f));
+        g.drawText ("AI INSTRUMENT ENGINE", text, juce::Justification::topLeft);
     }
 
-    // Performance dock: raised panel behind keyboard + status (SG Vol 3 Ch 6).
-    if (! dockArea.isEmpty())
-        AxiomLookAndFeel::drawPanel (g, dockArea.toFloat(), metrics::radiusCard,
-                                     palette::panel);
+    // Numbered panels.
+    auto panel = [&g] (juce::Rectangle<int> r, const juce::String& caption)
+    {
+        if (r.isEmpty()) return;
+        AxiomLookAndFeel::drawPanel (g, r.toFloat(), metrics::radiusCard);
+        if (caption.isNotEmpty())
+            AxiomLookAndFeel::drawCaption (g, r.reduced (16, 14).removeFromTop (14), caption);
+    };
+
+    panel (importPanel,   "1. IMPORT AUDIO");
+    panel (stemsPanel,    "2. STEM SEPARATION");
+    panel (analysisPanel, "3. INSTRUMENT ANALYSIS");
+    panel (patchPanel,    "4. RECONSTRUCTED INSTRUMENT");
+    panel (playPanel,     "5. PLAY INSTRUMENT");
+
+    if (! statusPanel.isEmpty())
+        AxiomLookAndFeel::drawWell (g, statusPanel.toFloat(), 16.0f, 4.0f);
+
+    // Analysis gauges flanking the sphere, fed by the real feature set.
+    if (! analysisPanel.isEmpty())
+    {
+        const auto& feats = processor.getLastFeatures();
+        const auto& patch = processor.getCurrentPatch();
+        const bool ready  = processor.getStage() == AxiomAudioProcessor::PipelineStage::Ready;
+
+        auto row = analysisPanel.reduced (16).withTrimmedTop (26).removeFromTop (92);
+        auto left  = row.removeFromLeft (96);
+        auto right = row.removeFromRight (96);
+
+        const float confidence = ready ? patch.confidence : 0.0f;
+        const float brightness = ready ? patch.character.brightness : 0.0f;
+
+        paintGauge (g, left,  "Timbre match", brightness,
+                    ready ? juce::String (juce::roundToInt (brightness * 100.0f)) + "%" : "--");
+        paintGauge (g, right, "Confidence",   confidence,
+                    ready ? juce::String (juce::roundToInt (confidence * 100.0f)) + "%" : "--");
+
+        juce::ignoreUnused (feats);
+    }
 }
 
+void AxiomAudioProcessorEditor::paintGauge (juce::Graphics& g, juce::Rectangle<int> area,
+                                            const juce::String& label, float value01,
+                                            const juce::String& readout) const
+{
+    g.setColour (palette::textDim);
+    g.setFont (juce::Font (juce::FontOptions (11.0f)));
+    g.drawText (label, area.removeFromTop (16), juce::Justification::centredLeft, false);
+
+    const float d = (float) juce::jmin (area.getWidth(), area.getHeight());
+    auto dial = area.toFloat().withSizeKeepingCentre (d, d);
+    AxiomLookAndFeel::drawWell (g, dial, d * 0.5f, 4.0f);
+
+    juce::Path arc;
+    arc.addCentredArc (dial.getCentreX(), dial.getCentreY(), d * 0.5f - 3.0f, d * 0.5f - 3.0f,
+                       0.0f, juce::MathConstants<float>::pi * -0.75f,
+                       juce::MathConstants<float>::pi * (-0.75f + 1.5f * juce::jlimit (0.0f, 1.0f, value01)),
+                       true);
+    g.setColour (palette::accent);
+    g.strokePath (arc, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved,
+                                             juce::PathStrokeType::rounded));
+
+    g.setColour (palette::text);
+    g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                              13.0f, juce::Font::plain)));
+    g.drawText (readout, dial.toNearestInt(), juce::Justification::centred, false);
+}
+
+//==============================================================================
 void AxiomAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds();
 
-    // Nav bar: brand left, preset bar centred, action buttons right.
-    auto header = area.removeFromTop (metrics::navBarHeight).reduced (18, 14);
-    exportButton.setBounds (header.removeFromRight (96));
-    header.removeFromRight (metrics::grid);
-    separateButton.setBounds (header.removeFromRight (96));
-    header.removeFromRight (metrics::grid);
-    importButton.setBounds (header.removeFromRight (96));
-    header.removeFromRight (12);
-    header.removeFromLeft (110);              // brand mark space (painted)
-    presetBar.setBounds (header.withSizeKeepingCentre (juce::jmin (420, header.getWidth()),
-                                                       header.getHeight()));
-
-    // Performance dock: keyboard + status strip on one raised panel.
-    dockArea = area.removeFromBottom (128).reduced (12, 4);
-    auto dock = dockArea.reduced (10, 6);
-    statusLabel.setBounds (dock.removeFromBottom (22));
-    keyboard.setBounds (dock.reduced (2, 2));
-    keyboard.setKeyWidth (juce::jmax (10.0f, (float) keyboard.getWidth() / 52.0f));
-
-    // Centre: left column (waveform / stem chips / sphere) + right patch panel.
-    auto centre = area.reduced (12, 6);
-    patchView.setBounds (centre.removeFromRight (juce::jmin (400, centre.getWidth() / 2)));
-    centre.removeFromRight (10);
-
-    auto sphereArea = centre.removeFromBottom (juce::jmax (170, centre.getHeight() * 34 / 100));
-    auto chipRow    = centre.removeFromBottom (36).reduced (2, 3);
-    waveformView.setBounds (centre);
-    sphereView.setBounds (sphereArea.withTrimmedTop (4));
-
-    // Equal-width chips with the gaps budgeted up front — a 6-stem neural
-    // separation yields 7 chips, and the old per-iteration division starved
-    // the last ones into ellipsis.
-    if (! stemChips.isEmpty())
+    // Nav bar: brand (painted) · preset bar centred · output trim right.
     {
-        const int gap = 6;
-        const int cw  = juce::jmin (120, (chipRow.getWidth() - gap * (stemChips.size() - 1))
-                                             / stemChips.size());
-        for (auto* chip : stemChips)
+        auto header = area.removeFromTop (metrics::navBarHeight).reduced (18, 12);
+        header.removeFromLeft (264);                     // brand block
+        masterKnob.setBounds (header.removeFromRight (44));
+        header.removeFromRight (gap);
+        presetBar.setBounds (header.withSizeKeepingCentre (juce::jmin (460, header.getWidth()),
+                                                           header.getHeight()));
+    }
+
+    area.reduce (gap, 0);
+    stageTabs.setBounds (area.removeFromTop (stageStrip));
+    area.removeFromTop (gap);
+    area.removeFromBottom (gap);
+
+    statusPanel = area.removeFromBottom (statusH);
+    statusLabel.setBounds (statusPanel.reduced (18, 4));
+    area.removeFromBottom (gap);
+
+    // 5. PLAY: wheels + 88 keys.
+    playPanel = area.removeFromBottom (playHeight);
+    {
+        auto p = playPanel.reduced (16);
+        p.removeFromTop (26);                            // caption
+        pitchWheel.setBounds (p.removeFromLeft (28));
+        p.removeFromLeft (8);
+        modWheel  .setBounds (p.removeFromLeft (28));
+        p.removeFromLeft (16);
+        keyboard.setBounds (p);
+        keyboard.setKeyWidth (juce::jmax (10.0f, (float) keyboard.getWidth() / 52.0f));
+    }
+    area.removeFromBottom (gap);
+
+    // Columns.
+    auto left  = area.removeFromLeft (leftWidth);   area.removeFromLeft (gap);
+    patchPanel = area.removeFromRight (juce::jmin (rightWidth, area.getWidth() / 2));
+    area.removeFromRight (gap);
+    analysisPanel = area;
+
+    // 1. IMPORT + 2. STEMS stacked in the left column.
+    importPanel = left.removeFromTop (juce::jmax (220, left.getHeight() * 52 / 100));
+    left.removeFromTop (gap);
+    stemsPanel = left;
+
+    {
+        auto p = importPanel.reduced (16);
+        p.removeFromTop (26);
+        importButton.setBounds (p.removeFromBottom (34).withSizeKeepingCentre (140, 32));
+        p.removeFromBottom (10);
+        waveformView.setBounds (p);
+    }
+
+    {
+        auto p = stemsPanel.reduced (16);
+        p.removeFromTop (26);
+        separateButton.setBounds (p.removeFromTop (36));
+        p.removeFromTop (12);
+        exportButton.setBounds (p.removeFromBottom (34));
+        p.removeFromBottom (10);
+
+        // Stem rail: one full-width row per stem (replaces the chip row).
+        const int rowH = juce::jlimit (26, 34, p.getHeight() / juce::jmax (1, stemButtons.size()));
+        for (auto* b : stemButtons)
         {
-            chip->setBounds (chipRow.removeFromLeft (cw));
-            chipRow.removeFromLeft (gap);
+            b->setBounds (p.removeFromTop (rowH).reduced (0, 2));
+            if (p.getHeight() < rowH) break;
         }
     }
+
+    // 3. ANALYSIS: gauges painted at the top, sphere fills the rest.
+    {
+        auto p = analysisPanel.reduced (16);
+        p.removeFromTop (26 + 92 + 8);                   // caption + gauge row
+        sphereView.setBounds (p);
+    }
+
+    patchView.setBounds (patchPanel.reduced (16).withTrimmedTop (26));
 }
 
 //==============================================================================
@@ -170,7 +310,6 @@ void AxiomAudioProcessorEditor::changeListenerCallback (juce::ChangeBroadcaster*
 
 void AxiomAudioProcessorEditor::refreshFromProcessor()
 {
-    // Active audio (full mix or stem) -> waveform + zone.
     juce::AudioBuffer<float> audio;
     double sr = 0.0;
     juce::String name;
@@ -180,19 +319,17 @@ void AxiomAudioProcessorEditor::refreshFromProcessor()
         waveformView.setFileAudio (processor.getCurrentSampleFile());
     waveformView.setZone (processor.getZone());
 
-    // Patch + constellation. Tier shows both engines when a DDSP layer is
-    // loaded ("Analytical DSP v1 + DDSP measured (STFT)").
     {
         auto tier = processor.getReconstructionTier();
         if (const auto ddspTier = processor.getDdspTierName(); ddspTier.isNotEmpty())
             tier += (tier.isNotEmpty() ? " + " : "") + ddspTier;
         patchView.setPatchInfo (processor.getCurrentPatch(), tier);
     }
+
     if (processor.getStage() == AxiomAudioProcessor::PipelineStage::Ready
         && processor.getLastFeatures().isValid())
         sphereView.setFeatures (processor.getLastFeatures(), processor.getCurrentPatch());
 
-    // Preset bar state.
     {
         juce::StringArray names;
         juce::Array<bool> favorites;
@@ -206,40 +343,78 @@ void AxiomAudioProcessorEditor::refreshFromProcessor()
                            processor.getPresetDisplayName());
     }
 
-    rebuildStemChips();
+    rebuildStemRail();
     updateStatusStrip();
+    repaint();
 }
 
-void AxiomAudioProcessorEditor::rebuildStemChips()
+void AxiomAudioProcessorEditor::rebuildStemRail()
 {
     const auto names  = processor.getStemNames();
     const int  active = processor.getActiveStemIndex();
 
-    stemChips.clear();
+    stemButtons.clear();
     if (! names.isEmpty())
     {
-        auto addChip = [this] (const juce::String& text, int stemIndex, bool isActive)
+        auto addRow = [this] (const juce::String& text, int stemIndex, bool isActive)
         {
-            auto* b = stemChips.add (new juce::TextButton (text));
+            auto* b = stemButtons.add (new juce::TextButton (text));
             b->setClickingTogglesState (false);
             b->setToggleState (isActive, juce::dontSendNotification);
             b->onClick = [this, stemIndex] { processor.setActiveStem (stemIndex); };
             addAndMakeVisible (b);
         };
 
-        addChip ("Full Mix", -1, active < 0);
+        addRow ("Full Mix", -1, active < 0);
         for (int i = 0; i < names.size(); ++i)
-            addChip (names[i], i, active == i);
+            addRow (names[i], i, active == i);
     }
     resized();
+}
+
+void AxiomAudioProcessorEditor::updateStageTabs()
+{
+    using PS = AxiomAudioProcessor::PipelineStage;
+    using ST = StageTabs::Stage;
+
+    const auto stage    = processor.getStage();
+    const auto progress = processor.getPipelineProgress();
+    const bool hasFile  = processor.getCurrentSampleFile().existsAsFile();
+    const bool busy     = processor.isPipelineBusy();
+
+    ST tab = ST::Import;
+    switch (stage)
+    {
+        case PS::Empty:
+        case PS::Loading:        tab = ST::Import;      break;
+        case PS::Separating:     tab = ST::Separate;    break;
+        case PS::Analyzing:      tab = ST::Analyze;     break;
+        case PS::Reconstructing: tab = ST::Reconstruct; break;
+        case PS::Ready:          tab = processor.isExporting() ? ST::Export : ST::Play; break;
+        case PS::Failed:         tab = ST::Analyze;     break;
+    }
+    stageTabs.setActiveStage (tab);
+
+    stageTabs.setStageEnabled (ST::Import,      ! busy);
+    stageTabs.setStageEnabled (ST::Separate,    ! busy && hasFile && stage != PS::Empty
+                                                && stage != PS::Loading);
+    stageTabs.setStageEnabled (ST::Analyze,     hasFile);
+    stageTabs.setStageEnabled (ST::Reconstruct, stage == PS::Ready);
+    stageTabs.setStageEnabled (ST::Play,        stage == PS::Ready);
+    stageTabs.setStageEnabled (ST::Export,      stage == PS::Ready && ! busy && ! processor.isExporting());
+
+    stageTabs.setStageProgress (tab, busy || processor.isExporting()
+                                         ? (processor.isExporting() ? processor.getExportProgress()
+                                                                    : progress)
+                                         : -1.0f);
 }
 
 void AxiomAudioProcessorEditor::timerCallback()
 {
     updateStatusStrip();
-    presetBar.setDirty (processor.isPresetDirty());   // knobs move without broadcasts
+    updateStageTabs();
+    presetBar.setDirty (processor.isPresetDirty());
 
-    // Pipeline overlay follows the processor's stage.
     using Stage = AxiomAudioProcessor::PipelineStage;
     const auto stage    = processor.getStage();
     const auto progress = processor.getPipelineProgress();

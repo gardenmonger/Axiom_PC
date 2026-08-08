@@ -58,6 +58,7 @@ target_sources(Axiom PRIVATE
     Source/Export/InstrumentExporter.cpp
     Source/Preset/PresetManager.cpp
     Source/GUI/AxiomLookAndFeel.cpp
+    Source/GUI/StageTabs.cpp
     Source/GUI/EmbeddingSphereView.cpp
     Source/GUI/PresetBar.cpp
     Source/GUI/WaveformView.cpp

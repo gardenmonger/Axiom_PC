@@ -1,30 +1,30 @@
 /*
   ==============================================================================
 
-    PluginEditor.h
+    PluginEditor.h  —  mockup layout
 
-    Main window layout:
+    Replaces the two-column layout with the mockup's staged flow:
 
-        ┌────────────────────────────────────────────────────────────┐
-        │ AXIOM · tagline        [Import] [Separate] [Export]        │  header
-        ├──────────────────────────────┬─────────────────────────────┤
-        │  WaveformView                │  RECONSTRUCTED INSTRUMENT   │
-        │  (drop zone · zone markers · │  discovery · confidence     │
-        │   fades · analysis status)   │  character · 24 macro knobs │
-        │──────────────────────────────│  (PatchView)                │
-        │  [Full Mix][Stem chips…]     │                             │
-        │──────────────────────────────│                             │
-        │  EmbeddingSphereView         │                             │
-        │  (neural constellation)      │                             │
-        ├──────────────────────────────┴─────────────────────────────┤
-        │            88-key keyboard (MidiKeyboardComponent)         │
-        │  CPU · voices · latency · engine backend                   │  status
-        └────────────────────────────────────────────────────────────┘
+        ┌──────────────────────────────────────────────────────────────┐
+        │ AXIOM · tagline      ‹ Preset ›  ♥        output · meter     │  nav
+        ├──────────────────────────────────────────────────────────────┤
+        │ [IMPORT][SEPARATE][ANALYZE][RECONSTRUCT][PLAY][EXPORT]       │  stages
+        ├──────────────┬───────────────────────┬───────────────────────┤
+        │ 1. IMPORT    │ 3. INSTRUMENT         │ 4. RECONSTRUCTED      │
+        │    (Waveform)│    ANALYSIS           │    INSTRUMENT         │
+        │ 2. SEPARATE  │    (EmbeddingSphere   │    (PatchView)        │
+        │    STEMS     │     + gauges)         │                       │
+        │    (rail)    │                       │                       │
+        ├──────────────┴───────────────────────┴───────────────────────┤
+        │ 5. PLAY INSTRUMENT — pitch/mod + 88 keys                     │
+        ├──────────────────────────────────────────────────────────────┤
+        │ CPU · voices · latency · backends                            │  status
+        └──────────────────────────────────────────────────────────────┘
 
-    The editor is a passive view: it renders processor state (ChangeListener
-    for pipeline transitions, 10 Hz timer for meters) and forwards user
-    intent (import/separate/zone/stem/export/keys). All heavy work stays in
-    the processor.
+    Behaviour is unchanged from the original editor: still a passive view
+    (ChangeListener + 10 Hz timer) forwarding intent to the processor. The
+    stem CHIP ROW becomes a vertical STEM RAIL; the header action buttons
+    move into their numbered panels; StageTabs is new.
 
   ==============================================================================
 */
@@ -37,6 +37,7 @@
 #include "GUI/EmbeddingSphereView.h"
 #include "GUI/PatchView.h"
 #include "GUI/PresetBar.h"
+#include "GUI/StageTabs.h"
 #include "GUI/WaveformView.h"
 
 //==============================================================================
@@ -56,33 +57,44 @@ private:
     void timerCallback() override;
 
     void refreshFromProcessor();
-    void rebuildStemChips();
+    void rebuildStemRail();
     void updateStatusStrip();
+    void updateStageTabs();
     void launchExport();
+
+    /** Analysis gauges read straight off AnalysisFeatures / InstrumentPatch. */
+    void paintGauge (juce::Graphics&, juce::Rectangle<int>, const juce::String& label,
+                     float value01, const juce::String& readout) const;
 
     AxiomAudioProcessor& processor;
 
     axiom::AxiomLookAndFeel lookAndFeel;
 
+    axiom::StageTabs           stageTabs;
     axiom::WaveformView        waveformView;
     axiom::EmbeddingSphereView sphereView;
     axiom::PatchView           patchView { processor.apvts };
     axiom::PresetBar           presetBar;
 
-    juce::TextButton importButton   { "Import" };
+    juce::TextButton importButton   { "Browse" };
     juce::TextButton separateButton { "Separate" };
     juce::TextButton exportButton   { "Export" };
 
-    juce::OwnedArray<juce::TextButton> stemChips;   // [0] = Full Mix
+    juce::OwnedArray<juce::TextButton> stemButtons;   // [0] = Full Mix
+    juce::Slider masterKnob;                          // header output trim
 
     juce::MidiKeyboardComponent keyboard { processor.keyboardState,
                                            juce::MidiKeyboardComponent::horizontalKeyboard };
+    juce::Slider pitchWheel { juce::Slider::LinearVertical, juce::Slider::NoTextBox };
+    juce::Slider modWheel   { juce::Slider::LinearVertical, juce::Slider::NoTextBox };
 
     juce::Label statusLabel;
 
-    // Performance-dock panel painted behind the keyboard + status strip.
-    juce::Rectangle<int> dockArea;
+    // Panel rectangles, painted in paint() and filled in resized().
+    juce::Rectangle<int> importPanel, stemsPanel, analysisPanel,
+                         patchPanel, playPanel, statusPanel;
 
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> masterAttachment;
     std::unique_ptr<juce::FileChooser> exportChooser;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AxiomAudioProcessorEditor)

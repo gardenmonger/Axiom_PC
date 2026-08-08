@@ -1,19 +1,17 @@
 /*
   ==============================================================================
 
-    AxiomLookAndFeel.h
+    AxiomLookAndFeel.h  —  LIGHT NEOMORPHIC THEME
 
-    Axiom's visual language, following the SynthGenesis design system
-    (docs/AxiomMan): dark neomorphic surfaces with depth — raised panels lit
-    from the upper-left, inset pressed states — Neural Blue as the primary
-    accent, Energy Purple / AI Cyan / Gold as semantic secondaries, generous
-    corner radii (buttons 14, cards 20, panels 26) on an 8 px grid.
+    Drop-in replacement for Source/GUI/AxiomLookAndFeel.h.
 
-    "Hardware synthesizer feeling with AI intelligence": calm, tactile,
-    never flat, never glossy.
+    Every public name, signature and token NAME is unchanged, so PatchView,
+    WaveformView, PresetBar and EmbeddingSphereView re-theme without edits.
+    Only the token VALUES and the shadow direction change: SG's dark surfaces
+    become the light neomorphic palette (#e6e9ef), lit from the upper-left.
 
-    All colours live here as the single source of truth; components pull from
-    Palette rather than hard-coding.
+    Two tokens are new (surfaceHi / surfaceLo) because true light neomorphism
+    needs a distinct highlight colour rather than a translucent white sheen.
 
   ==============================================================================
 */
@@ -25,32 +23,38 @@
 namespace axiom
 {
 
-// SynthGenesis Vol 1 colour tokens.
 namespace palette
 {
-    inline const juce::Colour background   { 0xff14171b };   // primary background
-    inline const juce::Colour panel        { 0xff1a1e23 };   // secondary background
-    inline const juce::Colour panelRaised  { 0xff21262d };   // elevated surface
-    inline const juce::Colour card         { 0xff272d35 };   // card surface
-    inline const juce::Colour outline      { 0xff313943 };   // highlight / border
+    inline const juce::Colour background   { 0xffe6e9ef };   // primary background
+    inline const juce::Colour panel        { 0xffe6e9ef };   // panels share the bg: depth comes from shadow, not fill
+    inline const juce::Colour panelRaised  { 0xffe9ecf2 };
+    inline const juce::Colour card         { 0xffeaedf3 };
+    inline const juce::Colour outline      { 0xffd2d8e2 };
 
-    inline const juce::Colour accent       { 0xff58b7ff };   // Neural Blue
-    inline const juce::Colour cyan         { 0xff34f5e5 };   // AI Cyan
-    inline const juce::Colour accentAlt    { 0xff906bff };   // Energy Purple
-    inline const juce::Colour success      { 0xff5cf19a };
-    inline const juce::Colour warning      { 0xffffb84f };
-    inline const juce::Colour error        { 0xffff6464 };
-    inline const juce::Colour gold         { 0xffffd85e };
+    inline const juce::Colour accent       { 0xff58b7ff };   // Neural Blue (kept)
+    inline const juce::Colour cyan         { 0xff17c3b2 };   // darkened for light-bg contrast
+    inline const juce::Colour accentAlt    { 0xff7a56e0 };
+    inline const juce::Colour success      { 0xff2fae74 };
+    inline const juce::Colour warning      { 0xffcf8a1d };
+    inline const juce::Colour error        { 0xffd94d4d };
+    inline const juce::Colour gold         { 0xffc9992a };
 
-    inline const juce::Colour text         { 0xffe8ecf2 };
-    inline const juce::Colour textDim      { 0xff8b94a6 };
+    inline const juce::Colour text         { 0xff3f4757 };
+    inline const juce::Colour textDim      { 0xff8b95ab };
 
-    inline const juce::Colour shadowDark   { 0x99000000 };
-    inline const juce::Colour shadowLight  { 0x12ffffff };
-    inline const juce::Colour glass        { 0x0dffffff };   // glass surface sheen
+    // Neomorphic light source: shadow lower-right, highlight upper-left.
+    inline const juce::Colour shadowDark   { 0x66c5cad4 };
+    inline const juce::Colour shadowLight  { 0xfffbfdff };
+    inline const juce::Colour glass        { 0x99ffffff };
+
+    inline const juce::Colour surfaceHi    { 0xfffbfdff };   // NEW
+    inline const juce::Colour surfaceLo    { 0xffc8cdd7 };   // NEW
+
+    /** The embedding sphere stays a deep-space well even in the light theme —
+        it reads as the inset orb in the mockup. */
+    inline const juce::Colour sphereWell   { 0xff1b2030 };
 }
 
-// SynthGenesis Vol 1 metric tokens (8 px grid).
 namespace metrics
 {
     inline constexpr float radiusButton = 14.0f;
@@ -82,14 +86,22 @@ public:
                        int buttonX, int buttonY, int buttonW, int buttonH,
                        juce::ComboBox&) override;
 
-    /** Soft-raised rounded card used by every section of the editor.
-        Neomorphic: light from the upper-left, shadow lower-right. */
+    /** Unchanged signature — raised neomorphic card. */
     static void drawPanel (juce::Graphics& g, juce::Rectangle<float> bounds,
                            float cornerRadius = metrics::radiusCard,
                            juce::Colour fill = palette::panel);
 
-    /** Marks a button as a primary action (Neural Blue fill — Separate,
-        Export…) per the SG button system. */
+    /** NEW: pressed-in well (tab strip, meters, stem rail selection, sphere
+        surround). JUCE has no inset shadow, so this fakes one with an
+        even-odd path + DropShadow. */
+    static void drawWell (juce::Graphics& g, juce::Rectangle<float> bounds,
+                          float cornerRadius = metrics::radiusCard,
+                          float depth = 5.0f);
+
+    /** NEW: mono section caption, e.g. "3. INSTRUMENT ANALYSIS". */
+    static void drawCaption (juce::Graphics& g, juce::Rectangle<int> area,
+                             const juce::String& text);
+
     static void setPrimary (juce::Button& b) { b.getProperties().set ("sgPrimary", true); }
 };
 

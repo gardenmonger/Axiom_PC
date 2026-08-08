@@ -224,6 +224,12 @@ void AxiomAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     }
 
     keyboardState.processNextMidiBuffer (midiMessages, 0, numSamples, true);
+
+    if (const int bend = pendingPitchWheel.exchange (-1); bend >= 0)
+        midiMessages.addEvent (juce::MidiMessage::pitchWheel (1, bend), 0);
+    if (const int mod = pendingModWheel.exchange (-1); mod >= 0)
+        midiMessages.addEvent (juce::MidiMessage::controllerEvent (1, 1, mod), 0);
+
     engine.processBlock (buffer, midiMessages);
     midiMessages.clear();
 

@@ -84,6 +84,8 @@
         <FILE id="GuiPV1c" name="PatchView.cpp" compile="1" resource="0" file="Source/GUI/PatchView.cpp"/>
         <FILE id="GuiPB1h" name="PresetBar.h" compile="0" resource="0" file="Source/GUI/PresetBar.h"/>
         <FILE id="GuiPB1c" name="PresetBar.cpp" compile="1" resource="0" file="Source/GUI/PresetBar.cpp"/>
+        <FILE id="GuiST1h" name="StageTabs.h" compile="0" resource="0" file="Source/GUI/StageTabs.h"/>
+        <FILE id="GuiST1c" name="StageTabs.cpp" compile="1" resource="0" file="Source/GUI/StageTabs.cpp"/>
       </GROUP>
       <FILE id="pO87mD" name="PluginProcessor.cpp" compile="1" resource="0"
             file="Source/PluginProcessor.cpp"/>
