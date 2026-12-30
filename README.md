@@ -99,5 +99,5 @@ cmake --build build --config Release
 ```
 launch in powershell 
 ```
-Start-Process "C:\Users\zerkWyd\Documents\Axiom_PC\Builds\VisualStudio2022\x64\Release\Standalone Plugin\Axiom.exe"; Start-Sleep -Seconds 5; $p = Get-Process Axiom -ErrorAction SilentlyContinue; if ($null -eq $p) { "NOT RUNNING" } else { "running, pid $($p.Id)" }
+Start-Process "C:\Users\{USER}\Documents\Axiom_PC\Builds\VisualStudio2022\x64\Release\Standalone Plugin\Axiom.exe"; Start-Sleep -Seconds 5; $p = Get-Process Axiom -ErrorAction SilentlyContinue; if ($null -eq $p) { "NOT RUNNING" } else { "running, pid $($p.Id)" }
 ```
